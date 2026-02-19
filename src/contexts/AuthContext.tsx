@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { supabase } from '@/integrations/supabase/client';
 
 interface SimpleUser {
   id: string;
@@ -34,15 +35,97 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [emailVerified, setEmailVerified] = useState(true);
 
   useEffect(() => {
-    // Check if user is already logged in
-    const storedUser = localStorage.getItem('currentUser');
-    if (storedUser) {
-      const parsedUser = JSON.parse(storedUser);
-      setUser(parsedUser);
-      setProfile(parsedUser);
-      setUserRole('student'); // Default role
-    }
-    setLoading(false);
+    // Check Supabase session first
+    const checkSupabaseSession = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+
+        if (session?.user) {
+          // User is logged in via Supabase
+          const { data: profileData } = await supabase
+            .from('profiles')
+            .select('full_name, mobile')
+            .eq('user_id', session.user.id)
+            .maybeSingle();
+
+          const { data: roleData } = await supabase
+            .from('user_roles')
+            .select('role')
+            .eq('user_id', session.user.id)
+            .maybeSingle();
+
+          const simpleUser: SimpleUser = {
+            id: session.user.id,
+            email: session.user.email || '',
+            fullName: profileData?.full_name || session.user.user_metadata?.full_name || '',
+            mobile: profileData?.mobile || null,
+          };
+
+          setUser(simpleUser);
+          setProfile(simpleUser);
+          setUserRole((roleData?.role as 'student' | 'admin' | 'employer') || 'student');
+        } else {
+          // Check localStorage for legacy users
+          const storedUser = localStorage.getItem('currentUser');
+          if (storedUser) {
+            const parsedUser = JSON.parse(storedUser);
+            setUser(parsedUser);
+            setProfile(parsedUser);
+            setUserRole('student'); // Default role for legacy users
+          }
+        }
+      } catch (error) {
+        console.error('Error checking session:', error);
+        // Fallback to localStorage
+        const storedUser = localStorage.getItem('currentUser');
+        if (storedUser) {
+          const parsedUser = JSON.parse(storedUser);
+          setUser(parsedUser);
+          setProfile(parsedUser);
+          setUserRole('student');
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    checkSupabaseSession();
+
+    // Listen for auth state changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (session?.user) {
+        const { data: profileData } = await supabase
+          .from('profiles')
+          .select('full_name, mobile')
+          .eq('user_id', session.user.id)
+          .maybeSingle();
+
+        const { data: roleData } = await supabase
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', session.user.id)
+          .maybeSingle();
+
+        const simpleUser: SimpleUser = {
+          id: session.user.id,
+          email: session.user.email || '',
+          fullName: profileData?.full_name || session.user.user_metadata?.full_name || '',
+          mobile: profileData?.mobile || null,
+        };
+
+        setUser(simpleUser);
+        setProfile(simpleUser);
+        setUserRole((roleData?.role as 'student' | 'admin' | 'employer') || 'student');
+      } else {
+        setUser(null);
+        setProfile(null);
+        setUserRole(null);
+      }
+    });
+
+    return () => {
+      subscription?.unsubscribe();
+    };
   }, []);
 
   const signUp = async (email: string, password: string, fullName: string, mobile?: string) => {
@@ -105,6 +188,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    try {
+      await supabase.auth.signOut();
+    } catch (error) {
+      console.error('Error signing out from Supabase:', error);
+    }
     localStorage.removeItem('currentUser');
     setUser(null);
     setProfile(null);
