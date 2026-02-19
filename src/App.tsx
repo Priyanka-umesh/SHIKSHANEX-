@@ -48,6 +48,7 @@ import CourseLearning from "./pages/dashboard/CourseLearning";
 import DashboardProgress from "./pages/dashboard/DashboardProgress";
 
 // Admin Pages
+import AdminAuth from "./pages/admin/AdminAuth";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminStudents from "./pages/admin/AdminStudents";
 import AdminCourses from "./pages/admin/AdminCourses";
@@ -99,6 +100,9 @@ const App = () => (
             <Route path="/application/:applicationId/coding" element={<CodingRoundPage />} />
             <Route path="/application/:applicationId/hr" element={<HRRoundPage />} />
             <Route path="/application/:applicationId/final" element={<FinalStatusPage />} />
+
+            {/* Admin Auth Route */}
+            <Route path="/admin/auth" element={<AdminAuth />} />
 
             {/* Employer Auth Routes */}
             <Route path="/employer/auth" element={<EmployerAuth />} />
